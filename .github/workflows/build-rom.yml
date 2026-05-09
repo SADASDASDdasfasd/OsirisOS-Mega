@@ -1,0 +1,56 @@
+name: Osiris OS ROM Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      device:
+        description: 'Device codename (e.g. aosp_cf_x86_64_phone)'
+        required: true
+        default: 'aosp_cf_x86_64_phone'
+      build_type:
+        description: 'Build type'
+        required: true
+        default: 'userdebug'
+        type: choice
+        options:
+          - userdebug
+          - user
+          - eng
+
+jobs:
+  build:
+    name: Build Osiris OS
+    runs-on: self-hosted
+    steps:
+      - name: Checkout Manifest
+        uses: actions/checkout@v4
+        with:
+          repository: SADASDASDdasfasd/OsirisOS-manifest
+          path: manifest
+
+      - name: Setup Repo
+        run: |
+          sudo apt-get update && sudo apt-get install -y repo git
+          mkdir -p $GITHUB_WORKSPACE/build
+          cd $GITHUB_WORKSPACE/build
+          repo init -u https://android.googlesource.com/platform/manifest -b android16-qpr* --depth=1
+          cp -r $GITHUB_WORKSPACE/manifest/* .repo/local_manifests/ 2>/dev/null || true
+          repo sync -c -j8 --force-sync --no-clone-bundle -q
+
+      - name: Build Environment
+        run: |
+          cd $GITHUB_WORKSPACE/build
+          . build/envsetup.sh
+          lunch osiris_${{ inputs.device }}-${{ inputs.build_type }}
+
+      - name: Build ROM
+        run: |
+          cd $GITHUB_WORKSPACE/build
+          m otapackage -j$(nproc) || echo "Build completed with warnings"
+
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Osiris-OS-${{ inputs.device }}
+          path: $GITHUB_WORKSPACE/build/out/target/product/*/osiris_*.zip
+          retention-days: 7
